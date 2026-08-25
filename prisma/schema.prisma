@@ -1,0 +1,183 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Role {
+  ADMIN
+  COLLECTOR
+}
+
+enum ContactType {
+  PHONE
+  WHATSAPP
+  EMAIL
+  IN_PERSON
+  SMS
+  OTHER
+}
+
+enum ContactOutcome {
+  NO_ANSWER
+  PROMISED_PAYMENT
+  REFUSED
+  DISPUTED
+  ALREADY_PAID
+  WRONG_NUMBER
+  OTHER
+}
+
+enum AlertStatus {
+  OPEN
+  ACKNOWLEDGED
+  RESOLVED
+}
+
+enum AlertType {
+  PROMISE_BROKEN
+}
+
+// Perfil de aplicação por cima do Supabase Auth (id = auth.users.id)
+model Profile {
+  id        String   @id @db.Uuid
+  email     String   @unique
+  fullName  String
+  role      Role     @default(COLLECTOR)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  contacts           CollectionContact[]
+  importBatches      ImportBatch[]
+  acknowledgedAlerts Alert[]             @relation("AlertAcknowledgedBy")
+
+  @@map("profiles")
+}
+
+model Client {
+  id              String   @id @default(uuid()) @db.Uuid
+  cpfCnpj         String   @unique // normalizado, só dígitos — chave natural do Movere
+  name            String
+  phone           String?
+  creditSituation String? // "Situação Crédito" do Movere
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  invoices Invoice[]
+  contacts CollectionContact[]
+
+  @@map("clients")
+}
+
+model Invoice {
+  id            String   @id @default(uuid()) @db.Uuid
+  clientId      String   @db.Uuid
+  client        Client   @relation(fields: [clientId], references: [id])
+  titulo        String
+  parcela       String
+  portador      String?
+  vendedor      String?
+  emissao       DateTime @db.Date
+  vencimento    DateTime @db.Date
+  nossoNumero   String?
+  saldoRec      Decimal  @db.Decimal(12, 2)
+  multa         Decimal  @default(0) @db.Decimal(12, 2)
+  vlrMora       Decimal  @default(0) @db.Decimal(12, 2)
+  descAbat      Decimal  @default(0) @db.Decimal(12, 2)
+  valorDespesas Decimal  @default(0) @db.Decimal(12, 2)
+  totRec        Decimal  @db.Decimal(12, 2)
+  status        String // texto bruto do Movere, ex. "Aberto"
+  estagio       Int?
+  isOpen        Boolean  @default(true)
+
+  firstSeenAt      DateTime  @default(now())
+  lastSeenAt       DateTime  @default(now())
+  closedInferredAt DateTime?
+
+  importBatchId String      @db.Uuid
+  importBatch   ImportBatch @relation(fields: [importBatchId], references: [id])
+
+  contacts CollectionContact[]
+  alerts   Alert[]
+
+  @@unique([clientId, titulo, parcela])
+  @@map("invoices")
+}
+
+model ImportBatch {
+  id               String   @id @default(uuid()) @db.Uuid
+  importedAt       DateTime @default(now())
+  importedById     String   @db.Uuid
+  importedBy       Profile  @relation(fields: [importedById], references: [id])
+  fileName         String
+  rowCount         Int
+  clientsUpserted  Int
+  invoicesUpserted Int
+  invoicesClosed   Int
+  totalOpenBalance Decimal? @db.Decimal(14, 2) // saldo total em aberto no momento da importação
+  issues           Json? // linhas que o parser não conseguiu classificar
+
+  invoices Invoice[]
+
+  @@map("import_batches")
+}
+
+model CollectionContact {
+  id                  String         @id @default(uuid()) @db.Uuid
+  clientId            String         @db.Uuid
+  client              Client         @relation(fields: [clientId], references: [id])
+  invoiceId           String?        @db.Uuid // nulo = contato em nível de cliente, não de um título específico
+  invoice             Invoice?       @relation(fields: [invoiceId], references: [id])
+  contactDate         DateTime       @default(now())
+  contactType         ContactType
+  outcome             ContactOutcome
+  promisedPaymentDate DateTime?      @db.Date
+  promisedAmount      Decimal?       @db.Decimal(12, 2)
+  notes               String?
+  routineStageId      String?        @db.Uuid
+  routineStage        RoutineStage?  @relation(fields: [routineStageId], references: [id])
+  createdById         String         @db.Uuid
+  createdBy           Profile        @relation(fields: [createdById], references: [id])
+  createdAt           DateTime       @default(now())
+
+  alerts Alert[]
+
+  @@map("collection_contacts")
+}
+
+model RoutineStage {
+  id          String  @id @default(uuid()) @db.Uuid
+  name        String // ex: "Primeiro Contato", "Follow-up", "Notificação Formal"
+  orderIndex  Int     @unique
+  description String?
+  slaDays     Int // dias até a próxima ação ser considerada "vencida"
+
+  contacts CollectionContact[]
+
+  @@map("routine_stages")
+}
+
+model Alert {
+  id               String            @id @default(uuid()) @db.Uuid
+  type             AlertType         @default(PROMISE_BROKEN)
+  clientId         String            @db.Uuid
+  invoiceId        String            @db.Uuid
+  invoice          Invoice           @relation(fields: [invoiceId], references: [id])
+  relatedContactId String            @db.Uuid // o contato/promessa que gerou o alerta
+  relatedContact   CollectionContact @relation(fields: [relatedContactId], references: [id])
+  promisedDate     DateTime          @db.Date
+  promisedAmount   Decimal?          @db.Decimal(12, 2)
+  status           AlertStatus       @default(OPEN)
+  triggeredAt      DateTime          @default(now())
+  acknowledgedById String?           @db.Uuid
+  acknowledgedBy   Profile?          @relation("AlertAcknowledgedBy", fields: [acknowledgedById], references: [id])
+  acknowledgedAt   DateTime?
+  resolvedAt       DateTime?
+
+  @@unique([invoiceId, relatedContactId])
+  @@map("alerts")
+}
