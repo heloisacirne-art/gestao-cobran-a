@@ -2,20 +2,21 @@ import Link from "next/link";
 import { AgingChart } from "@/components/dashboard/AgingChart";
 import { KpiCard } from "@/components/dashboard/KpiCard";
 import { TopDebtorsTable, type DebtorRow } from "@/components/dashboard/TopDebtorsTable";
-import { daysOverdue, summarizeAging } from "@/lib/aging";
+import { daysOverdue, startOfToday, summarizeAging } from "@/lib/aging";
 import { formatBRL, formatPercent } from "@/lib/currency";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
-  const today = new Date();
+  const today = startOfToday();
   const openInvoices = await prisma.invoice.findMany({
     where: { isOpen: true },
     include: { client: true },
   });
 
   const invoices = openInvoices.map((invoice) => ({
+    clientId: invoice.client.id,
     clientName: invoice.client.name,
     clientCpfCnpj: invoice.client.cpfCnpj,
     creditSituation: invoice.client.creditSituation,
@@ -34,14 +35,15 @@ export default async function DashboardPage() {
 
   const debtorsByClient = new Map<string, DebtorRow>();
   for (const invoice of invoices) {
-    const existing = debtorsByClient.get(invoice.clientName);
+    const existing = debtorsByClient.get(invoice.clientId);
     const overdue = daysOverdue(invoice.vencimento, today);
     if (existing) {
       existing.invoiceCount += 1;
       existing.total += invoice.totRec;
       existing.maxDaysOverdue = Math.max(existing.maxDaysOverdue, overdue);
     } else {
-      debtorsByClient.set(invoice.clientName, {
+      debtorsByClient.set(invoice.clientId, {
+        clientId: invoice.clientId,
         clientName: invoice.clientName,
         creditSituation: invoice.creditSituation,
         invoiceCount: 1,
@@ -61,12 +63,20 @@ export default async function DashboardPage() {
             <h1 className="text-2xl font-semibold text-(--text-primary)">Gestão de Cobrança</h1>
             <p className="text-sm text-(--text-secondary)">Cirne Pneus Comércio e Serviços — visão geral da inadimplência</p>
           </div>
-          <Link
-            href="/import"
-            className="self-start rounded-md border border-(--border-hairline) bg-(--surface-1) px-3 py-2 text-xs font-medium text-(--text-primary) hover:bg-(--background)"
-          >
-            Importar relatório Movere
-          </Link>
+          <div className="flex gap-2 self-start">
+            <Link
+              href="/clients"
+              className="rounded-md border border-(--border-hairline) bg-(--surface-1) px-3 py-2 text-xs font-medium text-(--text-primary) hover:bg-(--background)"
+            >
+              Clientes em cobrança
+            </Link>
+            <Link
+              href="/import"
+              className="rounded-md border border-(--border-hairline) bg-(--surface-1) px-3 py-2 text-xs font-medium text-(--text-primary) hover:bg-(--background)"
+            >
+              Importar relatório Movere
+            </Link>
+          </div>
         </header>
 
         {totalTitulos === 0 && (

@@ -29,6 +29,7 @@ enum ContactOutcome {
   DISPUTED
   ALREADY_PAID
   WRONG_NUMBER
+  SENT_TO_NOTARY
   OTHER
 }
 

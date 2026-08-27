@@ -10,13 +10,29 @@ export const AGING_BUCKETS: { id: AgingBucketId; label: string; color: string }[
   { id: "60_mais", label: "60+ dias", color: "var(--status-critical)" },
 ];
 
-export function daysOverdue(vencimento: Date, today: Date = new Date()): number {
-  const msPerDay = 1000 * 60 * 60 * 24;
-  const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  return Math.round((startOfDay(today).getTime() - startOfDay(vencimento).getTime()) / msPerDay);
+/**
+ * "Hoje" como meia-noite UTC do dia civil local desta máquina — mesma
+ * convenção usada pelas colunas @db.Date do Postgres/Prisma, que armazenam
+ * só a data (sempre meia-noite UTC, sem fuso). Construir `today` assim (em
+ * vez de `new Date()` puro) garante que ele possa ser comparado com datas
+ * vindas do banco usando os getters UTC abaixo, com resultado correto tanto
+ * nesta máquina (America/Sao_Paulo) quanto num servidor de produção em UTC.
+ */
+export function startOfToday(reference: Date = new Date()): Date {
+  return new Date(Date.UTC(reference.getFullYear(), reference.getMonth(), reference.getDate()));
 }
 
-export function getAgingBucket(vencimento: Date, today: Date = new Date()): AgingBucketId {
+export function formatDateBR(date: Date): string {
+  return `${String(date.getUTCDate()).padStart(2, "0")}/${String(date.getUTCMonth() + 1).padStart(2, "0")}/${date.getUTCFullYear()}`;
+}
+
+export function daysOverdue(vencimento: Date, today: Date = startOfToday()): number {
+  const msPerDay = 1000 * 60 * 60 * 24;
+  const startOfDayUTC = (d: Date) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  return Math.round((startOfDayUTC(today) - startOfDayUTC(vencimento)) / msPerDay);
+}
+
+export function getAgingBucket(vencimento: Date, today: Date = startOfToday()): AgingBucketId {
   const days = daysOverdue(vencimento, today);
   if (days <= 0) return "em_dia";
   if (days <= 30) return "1_30";
@@ -34,7 +50,7 @@ export interface AgingSummaryRow {
 
 export function summarizeAging<T extends { vencimento: Date; totRec: number }>(
   invoices: T[],
-  today: Date = new Date()
+  today: Date = startOfToday()
 ): AgingSummaryRow[] {
   const byBucket = new Map<AgingBucketId, { count: number; total: number }>();
   for (const bucket of AGING_BUCKETS) byBucket.set(bucket.id, { count: 0, total: 0 });

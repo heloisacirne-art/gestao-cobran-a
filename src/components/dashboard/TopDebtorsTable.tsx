@@ -1,6 +1,8 @@
+import Link from "next/link";
 import { formatBRL, formatPercent } from "@/lib/currency";
 
 export interface DebtorRow {
+  clientId: string;
   clientName: string;
   creditSituation: string | null;
   invoiceCount: number;
@@ -24,8 +26,12 @@ export function TopDebtorsTable({ rows, totalGeral }: { rows: DebtorRow[]; total
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={row.clientName} className="border-b border-(--border-hairline) last:border-0">
-              <td className="px-4 py-3 text-(--text-primary)">{row.clientName}</td>
+            <tr key={row.clientId} className="border-b border-(--border-hairline) last:border-0">
+              <td className="px-4 py-3 text-(--text-primary)">
+                <Link href={`/clients/${row.clientId}`} className="hover:underline">
+                  {row.clientName}
+                </Link>
+              </td>
               <td className="px-4 py-3">
                 {row.creditSituation ? (
                   <span
