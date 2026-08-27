@@ -16,6 +16,27 @@ bun dev
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
+## Banco de dados local (desenvolvimento)
+
+Enquanto o Supabase real não está configurado, o projeto roda contra um Postgres
+embutido (PGlite) que não exige instalar nada no sistema:
+
+```bash
+npm run db:local   # sobe o Postgres embutido em 127.0.0.1:5433 (deixe rodando)
+npm run db:seed    # cria o profile "sistema" usado como autor das importações
+npm run dev         # em outro terminal
+```
+
+O `.env` já aponta para esse banco local. Quando o Supabase real estiver
+disponível, troque `DATABASE_URL`/`DIRECT_URL` pelas credenciais reais e rode
+`npx prisma migrate dev --name init` para gerar o histórico de migrations
+formal (o banco local usa `prisma db push`, sem migrations, porque o PGlite
+não suporta o shadow database que `migrate dev` precisa criar).
+
+A tela **Importar relatório Movere** (`/import`) sobe o .xlsx exportado do
+Movere, faz upsert de clientes/títulos e infere como quitado qualquer título
+que estava aberto e não apareceu no novo relatório.
+
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { AgingChart } from "@/components/dashboard/AgingChart";
 import { KpiCard } from "@/components/dashboard/KpiCard";
 import { TopDebtorsTable, type DebtorRow } from "@/components/dashboard/TopDebtorsTable";
@@ -39,9 +40,17 @@ export default function DashboardPage() {
   return (
     <div className="min-h-screen bg-(--background) px-6 py-8 sm:px-10">
       <div className="mx-auto flex max-w-6xl flex-col gap-8">
-        <header className="flex flex-col gap-1">
-          <h1 className="text-2xl font-semibold text-(--text-primary)">Gestão de Cobrança</h1>
-          <p className="text-sm text-(--text-secondary)">Cirne Pneus Comércio e Serviços — visão geral da inadimplência</p>
+        <header className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <h1 className="text-2xl font-semibold text-(--text-primary)">Gestão de Cobrança</h1>
+            <p className="text-sm text-(--text-secondary)">Cirne Pneus Comércio e Serviços — visão geral da inadimplência</p>
+          </div>
+          <Link
+            href="/import"
+            className="self-start rounded-md border border-(--border-hairline) bg-(--surface-1) px-3 py-2 text-xs font-medium text-(--text-primary) hover:bg-(--background)"
+          >
+            Importar relatório Movere
+          </Link>
         </header>
 
         <div className="rounded-md border border-(--border-hairline) bg-(--surface-1) px-4 py-2 text-xs text-(--text-muted)">

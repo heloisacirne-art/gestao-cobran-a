@@ -37,6 +37,9 @@ yarn-error.log*
 # vercel
 .vercel
 
+# banco Postgres local embutido (dev only, ver README)
+/.pglite-data
+
 # claude code harness
 .claude/
 
