@@ -4,14 +4,16 @@ import { looksLikePhone, normalizeCpfCnpj, parseBRDate, parseBRNumber } from "./
 /**
  * Parser do "Relatório de Títulos e Cheques a Receber" exportado do Movere.
  *
- * IMPORTANTE: este parser foi construído a partir de uma amostra em PDF/print
- * do relatório (não do arquivo .xlsx real), porque o layout de célula do
- * Excel exportado pelo Movere ainda não foi obtido. A estrutura observada
- * é replicada aqui da forma mais fiel possível, mas precisa ser validada
- * (e ajustada, se necessário) contra o primeiro arquivo .xlsx real recebido.
- * Ver fixtures/movere-sample.xlsx e o teste correspondente em parser.test.ts.
+ * Validado contra um arquivo .xlsx real (relatório 310) recebido em 25/08/2026.
+ * A planilha exportada pelo Movere usa células mescladas: cada coluna "lógica"
+ * (Estab, Título, Vencto, ...) ocupa a primeira posição de um bloco de várias
+ * colunas físicas, com o restante do bloco vindo vazio/null no array de linha
+ * — daí os índices em COL não serem sequenciais.
  *
  * Layout observado (uma planilha "multi-seção", não uma tabela plana):
+ * - Bloco de metadados/filtros no topo (título do relatório, filtros usados, data/hora
+ *   de geração) — linhas cujo valor na coluna Título (COL.TITULO) vem vazio, então são
+ *   descartadas naturalmente pelo mesmo caminho das linhas de subtotal.
  * - Linha de cabeçalho de colunas (Estab, Sr, Título, PC, Portador, ...) — pode se repetir por página, é ignorada.
  * - Linha de cabeçalho de cliente: uma única célula de texto no formato
  *   "<código> - <nome> - <nome ou vazio> - <CPF/CNPJ> - <telefone ou vazio> - Situação Crédito: <texto ou vazio>"
@@ -24,23 +26,23 @@ import { looksLikePhone, normalizeCpfCnpj, parseBRDate, parseBRNumber } from "./
 
 const COL = {
   ESTAB: 0,
-  SR: 1,
-  TITULO: 2,
-  PARCELA: 3,
-  PORTADOR: 4,
-  VENDEDOR: 5,
-  EMISSAO: 6,
-  VENCTO: 7,
-  DIAS: 8,
-  NOSSO_NUMERO: 9,
-  SALDO_REC: 10,
-  MULTA: 11,
-  VLR_MORA: 12,
-  DESC_ABAT: 13,
-  VALOR_DESPESAS: 14,
-  TOT_REC: 15,
-  STATUS: 16,
-  ESTAGIO: 17,
+  SR: 3,
+  TITULO: 5,
+  PARCELA: 8,
+  PORTADOR: 11,
+  VENDEDOR: 22,
+  EMISSAO: 26,
+  VENCTO: 30,
+  DIAS: 35,
+  NOSSO_NUMERO: 38,
+  SALDO_REC: 48,
+  MULTA: 51,
+  VLR_MORA: 53,
+  DESC_ABAT: 56,
+  VALOR_DESPESAS: 60,
+  TOT_REC: 63,
+  STATUS: 68,
+  ESTAGIO: 70,
 } as const;
 
 const END_OF_SECTION_PREFIXES = [
@@ -83,6 +85,7 @@ export interface ParseResult {
   clients: ParsedClient[];
   invoices: ParsedInvoice[];
   issues: string[];
+  rowCount: number;
 }
 
 function cellToString(cell: unknown): string {
@@ -240,7 +243,7 @@ export function parseMovereRows(rows: unknown[][]): ParseResult {
     invoices.push({ ...invoiceResult, clientCpfCnpj: currentClient.cpfCnpj });
   }
 
-  return { clients: Array.from(clientsByCpfCnpj.values()), invoices, issues };
+  return { clients: Array.from(clientsByCpfCnpj.values()), invoices, issues, rowCount: rows.length };
 }
 
 export function parseMovereWorkbook(buffer: ArrayBuffer | Buffer): ParseResult {
