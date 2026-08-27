@@ -4,20 +4,36 @@ import { KpiCard } from "@/components/dashboard/KpiCard";
 import { TopDebtorsTable, type DebtorRow } from "@/components/dashboard/TopDebtorsTable";
 import { daysOverdue, summarizeAging } from "@/lib/aging";
 import { formatBRL, formatPercent } from "@/lib/currency";
-import { sampleInvoices } from "@/lib/sample-data";
+import { prisma } from "@/lib/prisma";
 
-export default function DashboardPage() {
+export const dynamic = "force-dynamic";
+
+export default async function DashboardPage() {
   const today = new Date();
-  const totalGeral = sampleInvoices.reduce((sum, i) => sum + i.totRec, 0);
-  const totalTitulos = sampleInvoices.length;
-  const totalClientes = new Set(sampleInvoices.map((i) => i.clientCpfCnpj)).size;
-  const agingSummary = summarizeAging(sampleInvoices, today);
+  const openInvoices = await prisma.invoice.findMany({
+    where: { isOpen: true },
+    include: { client: true },
+  });
+
+  const invoices = openInvoices.map((invoice) => ({
+    clientName: invoice.client.name,
+    clientCpfCnpj: invoice.client.cpfCnpj,
+    creditSituation: invoice.client.creditSituation,
+    vencimento: invoice.vencimento,
+    totRec: Number(invoice.totRec),
+  }));
+
+  const totalGeral = invoices.reduce((sum, i) => sum + i.totRec, 0);
+  const totalTitulos = invoices.length;
+  const totalClientes = new Set(invoices.map((i) => i.clientCpfCnpj)).size;
+  const agingSummary = summarizeAging(invoices, today);
   const totalEmAtraso = agingSummary
     .filter((b) => b.id !== "em_dia")
     .reduce((sum, b) => sum + b.total, 0);
+  const maiorAtraso = Math.max(0, ...invoices.map((i) => daysOverdue(i.vencimento, today)));
 
   const debtorsByClient = new Map<string, DebtorRow>();
-  for (const invoice of sampleInvoices) {
+  for (const invoice of invoices) {
     const existing = debtorsByClient.get(invoice.clientName);
     const overdue = daysOverdue(invoice.vencimento, today);
     if (existing) {
@@ -53,10 +69,15 @@ export default function DashboardPage() {
           </Link>
         </header>
 
-        <div className="rounded-md border border-(--border-hairline) bg-(--surface-1) px-4 py-2 text-xs text-(--text-muted)">
-          Exibindo dados de exemplo (amostra do relatório Movere) — a importação real será conectada quando o
-          banco de dados estiver configurado.
-        </div>
+        {totalTitulos === 0 && (
+          <div className="rounded-md border border-(--border-hairline) bg-(--surface-1) px-4 py-2 text-xs text-(--text-muted)">
+            Nenhum título importado ainda.{" "}
+            <Link href="/import" className="underline">
+              Importe um relatório do Movere
+            </Link>{" "}
+            para começar.
+          </div>
+        )}
 
         <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <KpiCard label="Total em aberto" value={formatBRL(totalGeral)} hint={`${totalTitulos} títulos · ${totalClientes} clientes`} />
@@ -71,11 +92,7 @@ export default function DashboardPage() {
             value={maiorDevedor ? maiorDevedor.clientName : "—"}
             hint={maiorDevedor ? `${formatBRL(maiorDevedor.total)} (${formatPercent(maiorDevedor.total / totalGeral)} da carteira)` : undefined}
           />
-          <KpiCard
-            label="Maior atraso"
-            value={`${Math.max(0, ...sampleInvoices.map((i) => daysOverdue(i.vencimento, today)))} dias`}
-            hint="título mais antigo em aberto"
-          />
+          <KpiCard label="Maior atraso" value={`${maiorAtraso} dias`} hint="título mais antigo em aberto" />
         </section>
 
         <section className="rounded-lg border border-(--border-hairline) bg-(--surface-1) p-5">
